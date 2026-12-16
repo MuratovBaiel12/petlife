@@ -11,6 +11,7 @@ import 'dialogs.dart';
 import 'pet_card.dart';
 import 'planner.dart';
 import 'theme.dart';
+import 'world.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key, required this.pet});
@@ -34,13 +35,21 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    system.render = renderCompanion;
     system.setup(pet);
     pet.addListener(sync);
     clock = Timer.periodic(const Duration(seconds: 1), (timer) {
       tick();
-      if (visible && timer.tick % 10 == 0) {
-        system.poll(pet);
-        sync();
+      if (timer.tick % 10 == 0 &&
+          (visible ||
+              system.android &&
+                  (system.invite.isNotEmpty || pet.widgetFriend.isNotEmpty))) {
+        if (!visible) pet.refresh();
+        if (system.friends.isNotEmpty) {
+          system.poll(pet);
+        } else {
+          sync();
+        }
       }
     });
     nightTimer = Timer.periodic(const Duration(minutes: 5), (_) {
@@ -65,6 +74,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       visible = true;
       pet.resume();
+      system.poll(pet);
       sync();
     }
   }

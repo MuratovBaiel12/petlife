@@ -51,11 +51,13 @@ class LifePet extends ChangeNotifier {
   }
 
   Future<void> _writing = Future.value();
-  bool plus = false, alerts = false, tracking = false, customWidget = false;
+  bool plus = false, alerts = true, tracking = false, customWidget = false;
   bool access = false, notificationsAllowed = false;
   String widgetFriend = '';
-  String get mood => night && _hidden != null
-      ? 'Отдыхает'
+  bool screenAwake = false;
+  bool get away => _hidden != null;
+  String get mood => night && away && !screenAwake
+      ? (tracking && access ? 'Отдыхает' : 'Вне приложения')
       : night
       ? 'Бодрствует ночью'
       : energy < 45
@@ -81,27 +83,26 @@ class LifePet extends ChangeNotifier {
     _commit();
   }
 
-  String get analytics {
-    final days = _orderedHistory.take(30).map((e) => e.value);
-    final sleep = days.map((d) => d.sleep).whereType<double>().toList();
-    final total = days.fold(0, (n, d) => n + d.done.length);
-    final count = days.fold(0, (n, d) => n + d.completed);
-    final average = sleep.isEmpty
-        ? 'нет записей'
-        : '${(sleep.reduce((a, b) => a + b) / sleep.length).toStringAsFixed(1)} ч';
-    return 'Последние 30 записей\nСредний сон — $average\nВыполнено — $count из $total отметок${total == 0 ? '' : ' · ${(100 * count / total).round()}%'}';
-  }
-
-  void updateScreen(int minutes, int elapsed) {
-    if (!tracking ||
-        today.hours != null ||
-        elapsed == 0 ||
-        today.screenMinutes == minutes && today.elapsed == elapsed) {
+  void updateScreen(
+    int minutes,
+    int elapsed, {
+    bool ongoing = false,
+    bool tomorrow = false,
+  }) {
+    if (!tracking || elapsed <= 0) return;
+    final wake = DateTime(now.year, now.month, now.day + (tomorrow ? 1 : 0));
+    final log = _history.putIfAbsent(dayKey(wake), DayLog.new);
+    if (log.hours != null ||
+        (log.screenMinutes == minutes &&
+            log.elapsed == elapsed &&
+            ongoing == log.inProgress)) {
       return;
     }
-    today.screenMinutes = minutes;
-    today.elapsed = elapsed;
-    energy = (minutes / 5 + (night ? max(0, 85 - elapsed / 5) : 0))
+    log.screenMinutes = minutes;
+    log.elapsed = elapsed;
+    log.inProgress = ongoing;
+    final awake = max(0, elapsed - minutes);
+    energy = (ongoing ? max(minutes / 5, 60 - awake / 5) : minutes / 5)
         .round()
         .clamp(0, 100);
     _commit();
@@ -172,6 +173,16 @@ class LifePet extends ChangeNotifier {
   int end(int i) => _plan.endMinute(i);
   bool get night => _plan[active].activity == Activity.sleep;
   bool get tired => night || energy < 45;
+  bool get recovering => energy < 45 || health < 50 || discipline < 50;
+  String get recoveryTip => night
+      ? 'Пора спать. Отложи телефон, я тоже отдохну.'
+      : energy < 45
+      ? 'Энергии мало. Запиши сон или включи его учёт в настройках.'
+      : health < 50
+      ? 'Полезный приём пищи вернёт 8 очков здоровья.'
+      : discipline < 50
+      ? 'За выполненный блок получишь +8 к дисциплине и 10 монет.'
+      : 'Режим в порядке. Продолжай в своём темпе.';
   String get speech => night
       ? 'Пора спать… zZ'
       : tired
@@ -188,7 +199,7 @@ class LifePet extends ChangeNotifier {
   }
 
   List<MapEntry<String, DayLog>> get _orderedHistory =>
-      _history.entries.toList()
+      _history.entries.where((e) => !parseDay(e.key).isAfter(now)).toList()
         ..sort((a, b) => parseDay(b.key).compareTo(parseDay(a.key)));
 
   DateTime? _installed;
@@ -395,6 +406,23 @@ class LifePet extends ChangeNotifier {
     return true;
   }
 
+  MemoryRound? _round;
+  MemoryRound? startMemory() {
+    if (!canPlay) return null;
+    coins -= 5;
+    _round = MemoryRound(_random);
+    _commit();
+    return _round;
+  }
+
+  bool settleMemory(MemoryRound round) {
+    if (_round != round || !round.over) return false;
+    _round = null;
+    if (round.won) coins += 15;
+    _commit();
+    return true;
+  }
+
   bool get canPlay => coins >= 5;
   int? guess(int box) {
     if (!canPlay || box < 1 || box > 3) return null;
@@ -490,18 +518,31 @@ class LifePet extends ChangeNotifier {
     final hidden = _hidden;
     if (hidden == null) return;
     _hidden = null;
-    if (today.hours == null && !tracking) {
+    if (!(tracking && access)) {
       final earliest = now.subtract(const Duration(days: 1));
       var cursor = hidden.isBefore(earliest) ? earliest : hidden;
       var slept = 0;
       const step = Duration(minutes: 1);
       while (!cursor.add(step).isAfter(now)) {
-        if (_plan[indexAt(minutesOf(cursor))].activity == Activity.sleep) {
-          slept++;
+        final i = indexAt(minutesOf(cursor));
+        if (_plan[i].activity == Activity.sleep) {
+          final endMinute = end(i);
+          final wakeDay = DateTime(
+            cursor.year,
+            cursor.month,
+            cursor.day +
+                (endMinute < minutesOf(cursor) && endMinute != 1440 ? 1 : 0),
+          );
+          final key = dayKey(wakeDay);
+          final log = _history.putIfAbsent(key, DayLog.new);
+          if (log.hours == null && log.screenMinutes == null) {
+            log.restMinutes++;
+            slept++;
+          }
         }
         cursor = cursor.add(step);
       }
-      energy = min(100, energy + slept ~/ 6);
+      if (today.hours == null) energy = min(100, energy + slept ~/ 6);
     }
     _commit();
   }
@@ -510,7 +551,7 @@ class LifePet extends ChangeNotifier {
   String encode() => jsonEncode({
     if (_firstUse != null) 'firstUse': dayKey(_firstUse!),
     if (plus) 'plus': true,
-    if (alerts) 'alerts': true,
+    'alerts': alerts,
     if (tracking) 'tracking': true,
     if (customWidget) 'customWidget': true,
     if (widgetFriend.isNotEmpty) 'widgetFriend': widgetFriend,
@@ -532,9 +573,10 @@ class LifePet extends ChangeNotifier {
     if (json['firstUse'] != null) _firstUse = parseDay(json['firstUse']);
     final values = (json['v'] as List).cast<int>();
     plus = json['plus'] == true;
-    alerts = json['alerts'] == true;
+    // Older saves omitted the flag when reminders were off by default.
+    alerts = json['alerts'] != false;
     tracking = json['tracking'] == true;
-    customWidget = json['customWidget'] == true;
+    customWidget = plus && json['customWidget'] == true;
     widgetFriend = json['widgetFriend'] ?? '';
     name = json['name'];
     coins = json['coins'];
@@ -544,6 +586,7 @@ class LifePet extends ChangeNotifier {
     health = values[2].clamp(0, 100);
     items.addAll([for (final i in json['items']) Item.values[i]]);
     wear.addAll([for (final i in json['wear']) Item.values[i]]);
+    if (!plus) wear.removeWhere((item) => item.premium);
     for (final raw in json['questions'] ?? []) {
       final q = PetQuestion.fromJson(raw);
       _questions[q.key] = q;
@@ -594,5 +637,39 @@ class LifePet extends ChangeNotifier {
         notifyListeners();
       }
     });
+  }
+}
+
+class MemoryRound {
+  MemoryRound(Random random) : cards = ([0, 1, 2, 0, 1, 2]..shuffle(random));
+  final List<int> cards;
+  final matched = <int>{};
+  int? first, second;
+  int turns = 6;
+  bool get won => matched.length == cards.length;
+  bool get over => won || turns == 0;
+  bool visible(int i) => matched.contains(i) || first == i || second == i;
+  void flip(int i) {
+    if (over || i < 0 || i >= cards.length || visible(i) || second != null) {
+      return;
+    }
+    if (first == null) {
+      first = i;
+      return;
+    }
+    turns--;
+    if (cards[first!] == cards[i]) {
+      matched.addAll([first!, i]);
+      first = null;
+    } else {
+      second = i;
+    }
+  }
+
+  void conceal() {
+    if (second != null) {
+      first = null;
+      second = null;
+    }
   }
 }

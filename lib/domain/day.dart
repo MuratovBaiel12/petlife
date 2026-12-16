@@ -152,15 +152,24 @@ class DayLog {
   final done = <int, String>{};
   final food = <int>[];
   int? screenMinutes, elapsed;
+  int restMinutes = 0;
+  bool inProgress = false;
   double? hours;
   double? get sleep =>
-      hours ?? (screenMinutes == null ? null : screenMinutes! / 60);
+      hours ??
+      (screenMinutes != null
+          ? screenMinutes! / 60
+          : restMinutes > 0
+          ? restMinutes / 60
+          : null);
   double get rate => done.isEmpty ? 0 : completed / done.length;
   int get completed => done.values.where((value) => value == '✓').length;
   String get sleepText => hours == null && screenMinutes != null
       ? "${screenMinutes! ~/ 60} ч ${screenMinutes! % 60} мин · экран"
       : hours == null
-      ? 'нет записи'
+      ? restMinutes > 0
+            ? '${restMinutes ~/ 60} ч ${restMinutes % 60} мин · оценка'
+            : 'нет записи'
       : '${hours!.toStringAsFixed(hours!.truncate() == hours ? 0 : 1)} ч';
 
   DayLog();
@@ -173,6 +182,8 @@ class DayLog {
     }
     food.addAll((json['food'] as List).cast<int>());
     screenMinutes = json["screenMinutes"];
+    elapsed = json["elapsed"];
+    restMinutes = json["restMinutes"] ?? 0;
     hours = (json['hours'] as num?)?.toDouble();
   }
   Map<String, dynamic> toJson() => {
@@ -181,6 +192,8 @@ class DayLog {
       'answers': answers.map((k, v) => MapEntry(k.toString(), v)),
     'food': food,
     if (screenMinutes != null) 'screenMinutes': screenMinutes,
+    if (elapsed != null) 'elapsed': elapsed,
+    if (restMinutes > 0) 'restMinutes': restMinutes,
     if (hours != null) 'hours': hours,
   };
 }

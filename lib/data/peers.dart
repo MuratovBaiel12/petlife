@@ -1,3 +1,4 @@
+import '../domain/companion.dart';
 import 'dart:io';
 import 'dart:math';
 import 'dart:convert';
@@ -32,7 +33,7 @@ Future<String> startSharing(LifePet pet) async {
       server.listen((r) async {
         if (r.method == 'GET' && r.uri.path == '/$key') {
           r.response.headers.contentType = ContentType.json;
-          r.response.write(jsonEncode([pet.name, pet.mood]));
+          r.response.write(jsonEncode(Companion.of(pet)));
         } else {
           r.response.statusCode = 404;
         }
@@ -51,7 +52,7 @@ Future<void> stopSharing() async {
   await SharedPreferencesAsync().remove('invite');
 }
 
-Future<String?> readFriend(String code) async {
+Future<Companion?> readFriend(String code) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
   try {
     final pair = code.split('/');
@@ -60,22 +61,19 @@ Future<String?> readFriend(String code) async {
         !RegExp(r'^[\w-]{24}$').hasMatch(pair.last)) {
       return null;
     }
+    if (InternetAddress(pair.first).address != pair.first) return null;
     final request = await client.getUrl(
       Uri.http('${pair.first}:43817', '/${pair.last}'),
     );
     request.followRedirects = false;
     final response = await request.close().timeout(const Duration(seconds: 4));
     if (response.statusCode != 200) return null;
-    final data =
-        jsonDecode(
-              await utf8.decoder
-                  .bind(response)
-                  .join()
-                  .timeout(const Duration(seconds: 4)),
-            )
-            as List;
-    final label = '${data[0]} · ${data[1]}';
-    return label.length <= 72 ? label : null;
+    final bytes = <int>[];
+    await for (final chunk in response.timeout(const Duration(seconds: 4))) {
+      if (bytes.length + chunk.length > 1024) return null;
+      bytes.addAll(chunk);
+    }
+    return Companion.parse(jsonDecode(utf8.decode(bytes)));
   } catch (_) {
     return null;
   } finally {

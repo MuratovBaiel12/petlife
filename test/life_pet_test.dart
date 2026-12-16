@@ -11,6 +11,12 @@ void main() {
     now = DateTime(2026, 12, 13, 12);
     pet = LifePet(clock: () => now, random: Random(1));
   });
+  test('Block questions default on and respect a saved opt-out', () {
+    expect(pet.alerts, isTrue);
+    pet.options(reminders: false);
+    final fresh = LifePet(clock: () => now)..restore(pet.encode());
+    expect(fresh.alerts, isFalse);
+  });
   test('Initial stats', () {
     expect([pet.energy, pet.discipline, pet.health], [60, 20, 70]);
   });
@@ -75,7 +81,11 @@ void main() {
     expect(pet.today.completed, 1);
     expect(pet.wear, {Item.bow});
     expect(pet.active, 1);
-    expect(jsonDecode(pet.encode()), jsonDecode(raw));
+    expect(pet.alerts, isTrue);
+    expect(jsonDecode(pet.encode()), {
+      ...jsonDecode(raw) as Map<String, dynamic>,
+      'alerts': true,
+    });
   });
   test('Completion, skip, level, midnight and daily reset', () {
     expect(pet.finish(pet.plan.last, true), isFalse);

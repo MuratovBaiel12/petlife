@@ -1,3 +1,6 @@
+import 'dart:ui' as ui;
+import 'dart:typed_data';
+import '../domain/companion.dart';
 import 'package:lottie/lottie.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -418,4 +421,32 @@ class _Room extends CustomPainter {
 
   @override
   bool shouldRepaint(_Room old) => old.stars != stars;
+}
+
+// Reuse the in-app painter so widget outfits stay in sync with the shop.
+Future<ByteData> renderCompanion(Companion avatar) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)
+    ..scale(2)
+    ..translate(-56.0, -24.0);
+  _Cat(
+    500,
+    -1000,
+    avatar.status == 'Бодрствует ночью',
+    avatar.has(Companion.tired),
+    avatar.has(Companion.bow),
+    avatar.has(Companion.crown),
+    avatar.has(Companion.ginger),
+    avatar.has(Companion.scarf),
+    avatar.has(Companion.hungry),
+    avatar.has(Companion.distracted),
+  ).paint(canvas, const Size(200, 114));
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(176, 176);
+  picture.dispose();
+  try {
+    return (await image.toByteData(format: ui.ImageByteFormat.png))!;
+  } finally {
+    image.dispose();
+  }
 }

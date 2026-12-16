@@ -126,6 +126,21 @@ class _ProgressJournalState extends State<ProgressJournal> {
           ],
         ),
         Text('Сон — ${log.sleepText} · Еда — ${log.food.length}', style: small),
+        if (log.food.isNotEmpty)
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final m in Meal.values)
+                if (log.food.contains(m.index))
+                  Text(
+                    '${['🍔', '🍝', '🥗'][m.index]} × ${log.food.where((f) => f == m.index).length}',
+                    style: bold,
+                  ),
+            ],
+          ),
+        if (selected == null && pet.recovering)
+          Text(pet.recoveryTip, style: small),
         Text('Ответы по блокам · ${replies.length} из $total', style: bold),
         if (total == 0)
           const Text('За этот день пока нет вопросов.', style: small),

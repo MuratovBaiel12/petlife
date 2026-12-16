@@ -1,4 +1,6 @@
 import 'progress.dart';
+import 'insights.dart';
+import 'memory_game.dart';
 import '../data/system.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +23,7 @@ enum Panel {
   shop,
   play,
   result,
+  memory,
 }
 
 enum FeedbackEvent { fed }
@@ -58,6 +61,7 @@ class _PetDialogState extends State<_PetDialog> {
   bool editingNotes = false;
   String friendCode = '';
   String? error;
+  MemoryRound? round;
   String outcome = '';
   final scroll = ScrollController();
   @override
@@ -93,7 +97,8 @@ class _PetDialogState extends State<_PetDialog> {
     Panel.settings => 'Настройки',
     Panel.progress => 'Прогресс',
     Panel.shop => 'Магазин · ${pet.coins} 🪙',
-    Panel.play => 'Найди рыбку',
+    Panel.play => 'Игры · ${pet.coins} 🪙',
+    Panel.memory => 'Найди пару',
     Panel.result => outcome,
   };
   Widget primary(String text, VoidCallback tap) =>
@@ -104,7 +109,7 @@ class _PetDialogState extends State<_PetDialog> {
   List<Widget> contents() => switch (panel) {
     Panel.friends => [
       paragraph(
-        'Используйте доверенную общую сеть Wi-Fi. Друг увидит только имя и состояние питомца. Статус обновляется каждые 10 секунд, пока оба приложения открыты.',
+        'Используйте общую доверенную сеть Wi-Fi. По коду видны имя, облик и состояние питомца. Обмен без шифрования. Пока оба приложения открыты, проверяем статус каждые 10 секунд.',
       ),
       if (system.invite.isEmpty)
         primary('Поделиться питомцем', () => system.share(pet, true))
@@ -138,7 +143,7 @@ class _PetDialogState extends State<_PetDialog> {
       }),
       if (error != null) Text(error!),
       paragraph(
-        'Добавь LifePet через меню виджетов Android. Выбери, кого показывать на главном экране.',
+        'Добавь виджет «Питомец» на главный экран и выбери, кого показывать. При потере связи останется последний снимок.',
       ),
       RadioGroup<String>(
         groupValue: pet.widgetFriend,
@@ -149,13 +154,17 @@ class _PetDialogState extends State<_PetDialog> {
             for (final entry in system.friends.entries)
               RadioListTile(
                 value: entry.key,
-                title: Text(entry.value),
+                title: Text(entry.value?.name ?? 'Друг'),
+                subtitle: Text(
+                  system.offline.contains(entry.key)
+                      ? 'Нет связи'
+                      : entry.value?.status ?? 'Подключение…',
+                ),
                 secondary: IconButton(
                   icon: const Icon(Icons.close),
                   onPressed: () {
-                    system.friends.remove(entry.key);
+                    system.removeFriend(entry.key);
                     if (pet.widgetFriend == entry.key) pet.options(friend: '');
-                    system.saveFriends();
                   },
                 ),
               ),
@@ -235,6 +244,18 @@ class _PetDialogState extends State<_PetDialog> {
       paragraph('Приёмов пищи сегодня — ${pet.today.food.length}'),
     ],
     Panel.sleep => [
+      if (system.android)
+        Text(
+          pet.tracking && pet.access
+              ? 'Учитываем время с выключенным экраном в блоках сна.'
+              : 'Для оценки по экрану включи «Сон по экрану» в настройках.',
+          style: small,
+        ),
+      if (!pet.tracking || !pet.access)
+        const Text(
+          'Оценка по времени вне LifePet может отличаться от реального сна.',
+          style: small,
+        ),
       paragraph(
         'Сколько часов ты спал? Ручная запись заменяет автоматическую оценку. Сегодня — ${pet.today.sleepText}.',
       ),
@@ -259,7 +280,7 @@ class _PetDialogState extends State<_PetDialog> {
         onFieldSubmitted: (_) => rename(),
       ),
       primary('Сохранить', rename),
-      if (system.android) ...[
+      if (system.mobile) ...[
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Вопросы в конце блоков'),
@@ -276,11 +297,18 @@ class _PetDialogState extends State<_PetDialog> {
             onPressed: () => system.permission('notify'),
             child: const Text('Разрешить уведомления'),
           ),
+        if (system.android && !system.exact)
+          TextButton(
+            onPressed: () => system.permission('exact'),
+            child: const Text('Разрешить точные напоминания'),
+          ),
+      ],
+      if (system.android) ...[
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Сон по экрану'),
           subtitle: const Text(
-            'Android 9+. Оценка по времени с выключенным экраном в блоках сна. Нужен доступ к статистике использования.',
+            'Android 9+. Нужен доступ к статистике использования. Считаем минуты с выключенным экраном. Если включены вопросы, питомец один раз напомнит о сне при активном экране.',
           ),
           value: pet.tracking,
           onChanged: (v) {
@@ -293,11 +321,13 @@ class _PetDialogState extends State<_PetDialog> {
             onPressed: () => system.permission('usage'),
             child: const Text('Разрешить доступ LifePet'),
           ),
+      ],
+      if (system.mobile) ...[
         if (system.problem != null) Text(system.problem!),
         PetButton('Друзья и виджет', () => go(Panel.friends)),
       ] else
         paragraph(
-          'Напоминания появляются в открытом приложении. Системные функции доступны на Android.',
+          'Напоминания появляются в открытом приложении. Системные функции доступны в мобильной версии.',
         ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -309,31 +339,27 @@ class _PetDialogState extends State<_PetDialog> {
         onChanged: (v) => pet.options(premium: v),
       ),
     ],
-    Panel.progress => [
-      ProgressJournal(pet),
-      if (pet.plus) ...[
-        paragraph(pet.analytics),
-        for (final e in pet.recent)
-          Row(
-            children: [
-              Text(e.key, style: small),
-              const SizedBox(width: 10),
-              Expanded(
-                child: LinearProgressIndicator(
-                  value: e.value.rate,
-                  color: coral,
-                  minHeight: 9,
-                ),
-              ),
-              Text(' ${(e.value.rate * 100).round()}%'),
-            ],
-          ),
-      ],
-    ],
+    Panel.progress => [ProgressJournal(pet), if (pet.plus) Trends(pet)],
     Panel.shop => [
+      const Text('Гардероб и комната', style: bold),
+      const Text(
+        'Купленные вещи остаются в коллекции. Их можно снимать и надевать бесплатно.',
+        style: small,
+      ),
       for (final item in Item.values)
         Row(
           children: [
+            Icon(
+              switch (item.slot) {
+                0 => Icons.workspace_premium_outlined,
+                1 => Icons.weekend_outlined,
+                2 => Icons.checkroom_outlined,
+                _ => Icons.pets_outlined,
+              },
+              color: pet.wear.contains(item) ? const Color(0xff197653) : muted,
+              size: 22,
+            ),
+            const SizedBox(width: 8),
             Expanded(child: Text(item.title)),
             const SizedBox(width: 8),
             PetButton(
@@ -362,7 +388,9 @@ class _PetDialogState extends State<_PetDialog> {
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
     ],
+    Panel.memory => [MemoryGame(pet, round!, () => go(Panel.play))],
     Panel.play => [
+      const Text('Найди рыбку', style: bold),
       paragraph(
         'Угадай, где спрятана рыбка. Попытка стоит 5 монет. За победу получишь 15.',
       ),
@@ -377,6 +405,16 @@ class _PetDialogState extends State<_PetDialog> {
         )
       else
         const Text('Нужно ещё немного монет'),
+      const Divider(),
+      const Text('Найди пару', style: bold),
+      paragraph(
+        'Открой три пары за шесть ходов. Вход стоит 5 монет, за победу получишь 15.',
+      ),
+      if (pet.canPlay)
+        primary('Начать · 5 🪙', () {
+          round = pet.startMemory();
+          if (round != null) go(Panel.memory);
+        }),
     ],
     Panel.result => [PetButton('Ещё раз', () => go(Panel.play))],
   };
@@ -402,30 +440,42 @@ class _PetDialogState extends State<_PetDialog> {
     go(Panel.result);
   }
 
-  List<Widget> details(Block b) => [
-    Text(
-      '${timeLabel(b.start)} – ${timeLabel(pet.end(pet.plan.indexOf(b)))}',
-      style: small,
-    ),
-    _Notes(b.notes, editingNotes, (text) {
-      final updated = Block(
-        b.start,
-        b.name,
-        b.activity,
-        text,
-        b.tint,
-        b.id,
-        b.temporary,
-        b.importance,
-        b.restoreStart,
-      );
-      if (pet.saveBlock(updated, replacing: b)) {
-        setState(() => block = pet.plan.firstWhere((item) => item.id == b.id));
-      } else {
-        close();
-      }
-    }),
-  ];
+  List<Widget> details(Block prior) {
+    final b = pet.plan.where((item) => item.id == prior.id).firstOrNull;
+    if (b == null) return [const Text('Этот временный блок закончился.')];
+    return [
+      Text(
+        '${timeLabel(b.start)} – ${timeLabel(pet.end(pet.plan.indexOf(b)))}',
+        style: small,
+      ),
+      _Notes(
+        b.notes,
+        editingNotes,
+        (text) {
+          final updated = Block(
+            b.start,
+            b.name,
+            b.activity,
+            text,
+            b.tint,
+            b.id,
+            b.temporary,
+            b.importance,
+            b.restoreStart,
+          );
+          if (pet.saveBlock(updated, replacing: b)) {
+            setState(
+              () => block = pet.plan.firstWhere((item) => item.id == b.id),
+            );
+          } else {
+            close();
+          }
+        },
+        start: b.start,
+        end: pet.plan.arcEnd(pet.plan.indexOf(b)),
+      ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -545,46 +595,17 @@ class _BlockFormState extends State<_BlockForm> {
   Future<void> addMarker() async {
     final start = readStart();
     if (start == null) return;
+    final others = widget.pet.plan
+        .where((b) => b != widget.block)
+        .map((b) => b.start);
     final end =
-        widget.pet.plan
-            .where((b) => b != widget.block && b.start > start)
-            .firstOrNull
-            ?.start ??
-        1440;
-    final initial = (start + 15).clamp(start, end - 1);
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: initial ~/ 60, minute: initial % 60),
-    );
-    if (!mounted || time == null) return;
-    final m = time.hour * 60 + time.minute;
-    if (m < start || m >= end) {
-      setState(() => error = 'Выбери время внутри блока');
-      return;
-    }
-    String label = '';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Быстрая метка'),
-        content: TextField(
-          autofocus: true,
-          maxLength: 30,
-          decoration: InputDecoration(hintText: '${timeLabel(m)} Завтрак'),
-          onChanged: (v) => label = v.trim(),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Добавить'),
-          ),
-        ],
-      ),
-    );
-    if (mounted && ok == true && label.isNotEmpty) {
+        others.where((m) => m > start).firstOrNull ??
+        (others.firstOrNull ?? start) + 1440;
+    final marker = await _quickMarker(context, start, end);
+    if (mounted && marker != null) {
       setState(() {
         error = null;
-        note = [if (note.isNotEmpty) note, '${timeLabel(m)} $label'].join('\n');
+        note = [...Block.splitNotes(note), marker].join('\n');
       });
     }
   }
@@ -692,7 +713,8 @@ class _BlockFormState extends State<_BlockForm> {
 }
 
 class _Notes extends StatelessWidget {
-  const _Notes(this.items, this.editing, this.changed);
+  const _Notes(this.items, this.editing, this.changed, {this.start, this.end});
+  final int? start, end;
   final List<String> items;
   final bool editing;
   final ValueChanged<String> changed;
@@ -787,19 +809,80 @@ class _Notes extends StatelessWidget {
             ],
           ),
         ),
-      Align(
-        alignment: Alignment.centerRight,
-        child: IconButton.filled(
-          tooltip: 'Добавить заметку',
-          style: IconButton.styleFrom(
-            backgroundColor: coral,
-            foregroundColor: ink,
-            side: const BorderSide(color: ink, width: 2),
+      Row(
+        children: [
+          if (start != null)
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () async {
+                    final marker = await _quickMarker(context, start!, end!);
+                    if (marker != null && context.mounted) {
+                      changed([...items, marker].join('\n'));
+                    }
+                  },
+                  icon: const Icon(Icons.schedule),
+                  label: const Text('Быстрая метка'),
+                ),
+              ),
+            )
+          else
+            const Spacer(),
+          IconButton.filled(
+            tooltip: 'Добавить заметку',
+            style: IconButton.styleFrom(
+              backgroundColor: coral,
+              foregroundColor: ink,
+              side: const BorderSide(color: ink, width: 2),
+            ),
+            onPressed: () => edit(context),
+            icon: const Icon(Icons.add),
           ),
-          onPressed: () => edit(context),
-          icon: const Icon(Icons.add),
-        ),
+        ],
       ),
     ],
   );
+}
+
+Future<String?> _quickMarker(BuildContext context, int start, int end) async {
+  final initial = (start + 15).clamp(start, end - 1) % 1440;
+  final time = await showTimePicker(
+    context: context,
+    initialTime: TimeOfDay(hour: initial ~/ 60, minute: initial % 60),
+    builder: (c, child) => MediaQuery(
+      data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true),
+      child: child!,
+    ),
+  );
+  if (!context.mounted || time == null) return null;
+  final m = time.hour * 60 + time.minute;
+  if ((m - start) % 1440 >= end - start) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Выбери время внутри блока')));
+    return null;
+  }
+  String label = '';
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Быстрая метка'),
+      content: TextField(
+        autofocus: true,
+        maxLength: 30,
+        decoration: InputDecoration(hintText: '${timeLabel(m)} Завтрак'),
+        onChanged: (v) => label = v.trim(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(c, true),
+          child: const Text('Добавить'),
+        ),
+      ],
+    ),
+  );
+
+  if (ok != true || label.isEmpty) return null;
+  return '${timeLabel(m)} $label';
 }

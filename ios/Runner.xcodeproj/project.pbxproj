@@ -5,6 +5,18 @@
 	};
 	objectVersion = 54;
 	objects = {
+        DABC00000000000000000012 = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = DayClock/DayClock.entitlements; CURRENT_PROJECT_VERSION = 2; MARKETING_VERSION = 1.1.0; INFOPLIST_FILE = DayClock/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 14.0; PRODUCT_BUNDLE_IDENTIFIER = com.example.petlife.DayClock; PRODUCT_NAME = DayClock; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release;};
+        DABC00000000000000000011 = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = DayClock/DayClock.entitlements; CURRENT_PROJECT_VERSION = 2; MARKETING_VERSION = 1.1.0; INFOPLIST_FILE = DayClock/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 14.0; PRODUCT_BUNDLE_IDENTIFIER = com.example.petlife.DayClock; PRODUCT_NAME = DayClock; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Profile;};
+        DABC00000000000000000010 = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = DayClock/DayClock.entitlements; CURRENT_PROJECT_VERSION = 2; MARKETING_VERSION = 1.1.0; INFOPLIST_FILE = DayClock/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 14.0; PRODUCT_BUNDLE_IDENTIFIER = com.example.petlife.DayClock; PRODUCT_NAME = DayClock; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug;};
+        DABC00000000000000000009 = {isa = XCConfigurationList; buildConfigurations = (DABC00000000000000000010, DABC00000000000000000011, DABC00000000000000000012, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+        DABC00000000000000000008 = {isa = PBXNativeTarget; buildConfigurationList = DABC00000000000000000009; buildPhases = (DABC00000000000000000005, ); buildRules = (); dependencies = (); name = DayClock; productName = DayClock; productReference = DABC00000000000000000001; productType = "com.apple.product-type.app-extension";};
+        DABC00000000000000000007 = {isa = PBXTargetDependency; target = DABC00000000000000000008;};
+        DABC00000000000000000006 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (DABC00000000000000000004, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0;};
+        DABC00000000000000000005 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (DABC00000000000000000003, ); runOnlyForDeploymentPostprocessing = 0;};
+        DABC00000000000000000004 = {isa = PBXBuildFile; fileRef = DABC00000000000000000001; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); };};
+        DABC00000000000000000003 = {isa = PBXBuildFile; fileRef = DABC00000000000000000002;};
+        DABC00000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayClock/Clock.swift; sourceTree = SOURCE_ROOT;};
+        DABC00000000000000000001 = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; path = DayClock.appex; sourceTree = BUILT_PRODUCTS_DIR;};
 
 /* Begin PBXBuildFile section */
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
@@ -96,6 +108,7 @@
 				97C146F01CF9000F007C117D /* Runner */,
 				97C146EF1CF9000F007C117D /* Products */,
 				331C8082294A63A400263BE5 /* RunnerTests */,
+                DABC00000000000000000002,
 			);
 			sourceTree = "<group>";
 		};
@@ -103,6 +116,7 @@
 			isa = PBXGroup;
 			children = (
 				97C146EE1CF9000F007C117D /* Runner.app */,
+                DABC00000000000000000001,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
 			);
 			name = Products;
@@ -153,11 +167,12 @@
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
+                DABC00000000000000000006,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 			);
 			buildRules = (
 			);
-			dependencies = (
+			dependencies = (DABC00000000000000000007,
 			);
 			name = Runner;
 			productName = Runner;
@@ -198,6 +213,7 @@
 			projectRoot = "";
 			targets = (
 				97C146ED1CF9000F007C117D /* Runner */,
+                DABC00000000000000000008,
 				331C8080294A63A400263BE5 /* RunnerTests */,
 			);
 		};
@@ -372,7 +388,8 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.petlife;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+                PRODUCT_BUNDLE_IDENTIFIER = com.example.petlife;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -551,7 +568,8 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.petlife;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+                PRODUCT_BUNDLE_IDENTIFIER = com.example.petlife;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -573,7 +591,8 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.petlife;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+                PRODUCT_BUNDLE_IDENTIFIER = com.example.petlife;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;

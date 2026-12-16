@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/day_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:padding="10dp" android:background="@drawable/day_panel">
+<ImageView android:id="@+id/dial" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:contentDescription="План дня"/>
+<LinearLayout android:orientation="vertical" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:paddingStart="8dp">
+<TextClock android:layout_width="wrap_content" android:layout_height="wrap_content" android:format12Hour="HH:mm" android:format24Hour="HH:mm" android:textSize="26sp" android:textStyle="bold" android:textColor="#382B28"/>
+<TextView android:id="@+id/current_block" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#382B28" android:textStyle="bold" android:textSize="15sp"/>
+<TextView android:id="@+id/next_block" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#70524B" android:textSize="12sp" android:maxLines="2"/>
+</LinearLayout></LinearLayout>
